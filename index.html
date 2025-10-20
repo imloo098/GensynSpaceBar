@@ -1,0 +1,450 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gensyn Spacebar</title>
+    <!-- Load Tailwind CSS for base styling and UI components -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=VT323&display=swap');
+        
+        /* Custom styles for the game */
+        body {
+            font-family: 'VT323', monospace;
+            background-color: #1a1a2e; /* Dark theme background */
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            overflow: hidden;
+        }
+
+        .game-container {
+            background-color: #2c004d; /* Deep purple card */
+            border: 4px solid #6c30a6;
+            box-shadow: 0 0 40px rgba(108, 48, 166, 0.5);
+            padding: 20px;
+            border-radius: 12px;
+            max-width: 95vw;
+            width: 500px;
+            text-align: center;
+        }
+
+        canvas {
+            background-color: #f0f0f0; /* Light gray fallback play area */
+            border: 3px solid #6c30a6;
+            border-radius: 6px;
+            box-shadow: inset 0 0 10px rgba(0, 0, 0, 0.3);
+            display: block;
+            width: 100%;
+            height: 200px;
+        }
+
+        #start-button, #message-box button {
+            background: linear-gradient(145deg, #ff7e5f, #feb47b); /* Gradient button */
+            color: #1a1a2e;
+            padding: 12px 25px;
+            border: none;
+            border-radius: 8px;
+            font-size: 1.5rem;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.1s ease;
+            box-shadow: 0 4px 0 #cc5e44;
+            margin-top: 15px;
+            text-transform: uppercase;
+        }
+
+        #start-button:hover, #message-box button:hover {
+            opacity: 0.9;
+            transform: translateY(1px);
+            box-shadow: 0 3px 0 #cc5e44;
+        }
+
+        #start-button:active, #message-box button:active {
+            transform: translateY(4px);
+            box-shadow: 0 0 0 #cc5e44;
+        }
+
+        .info-bar {
+            color: #ff7e5f;
+            font-size: 1.8rem;
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 10px;
+        }
+
+        .footer-credits {
+            color: #fff;
+            margin-top: 15px;
+            font-size: 1.2rem;
+        }
+        
+        /* Message Box Modal */
+        #message-box {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.85);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 100;
+            padding: 10px;
+        }
+
+        .message-content {
+            background-color: #1a1a2e;
+            border: 4px solid #ff7e5f;
+            border-radius: 10px;
+            padding: 30px;
+            text-align: center;
+            box-shadow: 0 0 50px rgba(255, 126, 95, 0.8);
+            color: white;
+            max-width: 400px;
+            width: 90%;
+        }
+
+        .message-content h2 {
+            font-size: 3rem;
+            margin-bottom: 10px;
+            color: #feb47b;
+        }
+
+        .message-content p {
+            font-size: 1.5rem;
+            margin-bottom: 20px;
+            color: #e0e0e0;
+        }
+    </style>
+</head>
+<body>
+
+<div class="game-container">
+    <h1 class="text-3xl font-bold mb-4 text-white uppercase tracking-wider">Gensyn Spacebar</h1>
+    
+    <div class="info-bar">
+        <span id="score-display">Score: 0</span>
+        <span id="high-score-display">High Score: 0</span>
+    </div>
+
+    <canvas id="gameCanvas" width="500" height="200"></canvas>
+    
+    <div class="mt-4">
+        <p class="text-white text-xl">Press **SPACEBAR** to Jump!</p>
+        <button id="start-button">Start Game</button>
+    </div>
+    
+    <div class="footer-credits">
+        Created by **K2S (❖,❖)** | X: <a href="https://x.com/WahidShah022" target="_blank" class="text-blue-400 hover:text-blue-300">@WahidShah022</a>
+    </div>
+</div>
+
+<!-- Message Box for Game Over / Instructions -->
+<div id="message-box" style="display: flex;">
+    <div class="message-content">
+        <h2>Gensyn Spacebar</h2>
+        <p>Press the **SPACEBAR** to jump and avoid the incoming obstacles.</p>
+        <button onclick="startGame()">Start Game</button>
+    </div>
+</div>
+
+
+<script>
+    // --- Firebase/Canvas Setup (Needed for all web apps) ---
+    const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+    // --- End Firebase Setup ---
+
+    // Game Variables
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const startButton = document.getElementById('start-button');
+    const scoreDisplay = document.getElementById('score-display');
+    const highScoreDisplay = document.getElementById('high-score-display');
+    const messageBox = document.getElementById('message-box');
+
+    let animationFrameId;
+    let isGameRunning = false;
+    let isJumping = false;
+    let score = 0;
+    let highScore = localStorage.getItem('highScore') ? parseInt(localStorage.getItem('highScore')) : 0;
+    
+    // Background Image variables
+    const backgroundImage = new Image();
+    
+    // ----------------------------------------------------------------------------------
+    // UPDATED: Using the new, lighter image URL for the scrolling background.
+    backgroundImage.src = 'https://pbs.twimg.com/card_img/1978550285682581504/eCprm44y?format=jpg&name=360x360'; 
+    // Fallback if the image cannot be loaded
+    backgroundImage.onerror = () => {
+        console.error("Failed to load background image. Using fallback color.");
+        // Set a fallback color or pattern if the image fails
+        // We will just let the canvas clear command handle the background if image fails.
+    };
+    // ----------------------------------------------------------------------------------
+    
+    let backgroundX = 0;
+
+    // Game Dimensions
+    const GROUND_Y = canvas.height - 30; // 30px from bottom
+
+    // Player Object
+    const player = {
+        x: 50,
+        y: GROUND_Y,
+        width: 20,
+        height: 40,
+        yVelocity: 0,
+        gravity: 0.9,
+        jumpPower: -18,
+        color: '#ff7e5f'
+    };
+
+    // Obstacle Array
+    let obstacles = [];
+    let obstacleGenerationTimer = 0;
+    const OBSTACLE_INTERVAL = 150; // Smaller value = faster generation
+    let obstacleSpeed = 4;
+
+    // Load High Score on initial load
+    highScoreDisplay.textContent = `High Score: ${highScore}`;
+
+    // --- Core Game Functions ---
+
+    function resetGame() {
+        score = 0;
+        player.y = GROUND_Y;
+        player.yVelocity = 0;
+        isJumping = false;
+        obstacles = [];
+        obstacleGenerationTimer = 0;
+        obstacleSpeed = 4;
+        backgroundX = 0; // Reset background position
+        scoreDisplay.textContent = `Score: 0`;
+        startButton.textContent = "Restart Game";
+    }
+    
+    function startGame() {
+        if (isGameRunning) return;
+        
+        // Hide message box and reset game state
+        messageBox.style.display = 'none';
+        resetGame();
+        
+        isGameRunning = true;
+        
+        // Start the game loop
+        if (animationFrameId) {
+            cancelAnimationFrame(animationFrameId);
+        }
+        gameLoop();
+    }
+
+    function endGame() {
+        isGameRunning = false;
+        cancelAnimationFrame(animationFrameId);
+
+        // Update high score
+        if (score > highScore) {
+            highScore = score;
+            localStorage.setItem('highScore', highScore);
+            highScoreDisplay.textContent = `High Score: ${highScore}`;
+            
+            showMessage('New High Score!', `You ran for ${score} meters and set a new record!`, 'Play Again');
+        } else {
+            showMessage('Game Over!', `You ran for ${score} meters. Better luck next time!`, 'Try Again');
+        }
+    }
+
+    function showMessage(title, body, buttonText) {
+        document.querySelector('#message-box h2').textContent = title;
+        document.querySelector('#message-box p').textContent = body;
+        document.querySelector('#message-box button').textContent = buttonText;
+        messageBox.style.display = 'flex';
+    }
+
+    function jump() {
+        if (!isJumping && isGameRunning) {
+            isJumping = true;
+            player.yVelocity = player.jumpPower;
+        }
+    }
+
+    // --- Drawing Functions ---
+
+    function drawBackground() {
+        // Draw the background image and scroll it
+        // We draw two copies side-by-side for seamless scrolling
+        // Only draw if the image is successfully loaded and not broken
+        if (backgroundImage.complete && backgroundImage.naturalWidth > 0) {
+            // Draw the first copy
+            ctx.drawImage(backgroundImage, backgroundX, 0, canvas.width, canvas.height);
+            // Draw the second copy immediately following the first
+            ctx.drawImage(backgroundImage, backgroundX + canvas.width, 0, canvas.width, canvas.height);
+            
+            // Move the background
+            backgroundX -= obstacleSpeed * 0.5; // Scroll speed is half of obstacle speed
+            
+            // Reset background position when it scrolls off-screen
+            if (backgroundX <= -canvas.width) {
+                backgroundX = 0;
+            }
+        } else {
+            // Fallback: Fill with a solid color if the image is unavailable
+            ctx.fillStyle = '#f0f0f0';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+        }
+    }
+
+    function drawGround() {
+        ctx.fillStyle = '#4e4e4e';
+        // Draw the ground above the background
+        ctx.fillRect(0, GROUND_Y + player.height / 2, canvas.width, canvas.height - GROUND_Y);
+    }
+    
+    function drawPlayer() {
+        ctx.fillStyle = player.color;
+        ctx.fillRect(player.x, player.y - player.height, player.width, player.height);
+    }
+
+    function drawObstacles() {
+        ctx.fillStyle = '#1c1c1c'; // Dark obstacle color
+        obstacles.forEach(obstacle => {
+            ctx.fillRect(obstacle.x, obstacle.y - obstacle.height, obstacle.width, obstacle.height);
+        });
+    }
+
+    // --- Update Logic ---
+    
+    function updatePlayer() {
+        player.y += player.yVelocity;
+        player.yVelocity += player.gravity;
+
+        // Ground Check
+        if (player.y >= GROUND_Y) {
+            player.y = GROUND_Y;
+            player.yVelocity = 0;
+            isJumping = false;
+        }
+    }
+
+    function updateObstacles() {
+        // Move obstacles
+        obstacles.forEach(obstacle => {
+            obstacle.x -= obstacleSpeed;
+        });
+
+        // Remove off-screen obstacles and increase score
+        obstacles = obstacles.filter(obstacle => {
+            if (obstacle.x + obstacle.width > 0) {
+                // Check for collision before filtering out
+                if (checkCollision(player, obstacle)) {
+                    endGame();
+                }
+                return true;
+            } else {
+                // Obstacle passed, increase score and speed
+                score++;
+                scoreDisplay.textContent = `Score: ${score}`;
+                if (score % 50 === 0) { // Increase speed every 50 points
+                    obstacleSpeed += 0.5;
+                }
+                return false;
+            }
+        });
+
+        // Generate new obstacles
+        obstacleGenerationTimer++;
+        if (obstacleGenerationTimer >= OBSTACLE_INTERVAL * (1 + Math.random() * 0.5)) {
+            generateObstacle();
+            obstacleGenerationTimer = 0;
+        }
+    }
+
+    function generateObstacle() {
+        const width = 10 + Math.random() * 20; // 10px to 30px width
+        const height = 20 + Math.random() * 20; // 20px to 40px height
+        obstacles.push({
+            x: canvas.width,
+            y: GROUND_Y,
+            width: width,
+            height: height
+        });
+    }
+
+    // --- Collision Detection ---
+    
+    function checkCollision(p, o) {
+        // Player Bounding Box
+        const pLeft = p.x;
+        const pRight = p.x + p.width;
+        const pTop = p.y - p.height;
+        const pBottom = p.y;
+
+        // Obstacle Bounding Box
+        const oLeft = o.x;
+        const oRight = o.x + o.width;
+        const oTop = o.y - o.height;
+        const oBottom = o.y;
+
+        return pRight > oLeft &&
+               pLeft < oRight &&
+               pBottom > oTop &&
+               pTop < oBottom;
+    }
+
+
+    // --- Main Game Loop ---
+
+    function gameLoop() {
+        if (!isGameRunning) return;
+
+        // 1. Draw the scrolling background
+        drawBackground();
+
+        // 2. Update all game objects
+        updatePlayer();
+        updateObstacles();
+
+        // 3. Draw all game objects (Ground, Player, Obstacles)
+        drawGround();
+        drawPlayer();
+        drawObstacles();
+
+        // 4. Request next frame
+        animationFrameId = requestAnimationFrame(gameLoop);
+    }
+
+    // --- Event Listeners ---
+    
+    // Use keydown for the primary jump action
+    document.addEventListener('keydown', (e) => {
+        if (e.code === 'Space') {
+            e.preventDefault(); // Prevent scrolling
+            if (!isGameRunning) {
+                startGame();
+            } else {
+                jump();
+            }
+        }
+    });
+
+    // Touch support for mobile users (tap anywhere to jump)
+    canvas.addEventListener('touchstart', (e) => {
+        if (!isGameRunning) {
+             startGame();
+        } else {
+            jump();
+        }
+    });
+
+    startButton.addEventListener('click', startGame);
+
+</script>
+
+</body>
+</html>
